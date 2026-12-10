@@ -173,3 +173,23 @@ func (c *Config) FreshToken() string {
 	defer c.mu.Unlock()
 	return c.newToken
 }
+
+// CheckReadOnlyToken compares t with the stored read-only API token in constant time.
+func (c *Config) CheckReadOnlyToken(t string) bool {
+	c.mu.Lock()
+	want := c.ReadOnlyTokenHash
+	c.mu.Unlock()
+	if t == "" || want == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(HashToken(t)), []byte(want)) == 1
+}
+
+// SetReadOnlyToken replaces or clears (when t is empty) the read-only API token (call inside Update).
+func (c *Config) SetReadOnlyToken(t string) {
+	if t == "" {
+		c.ReadOnlyTokenHash = ""
+		return
+	}
+	c.ReadOnlyTokenHash = HashToken(t)
+}

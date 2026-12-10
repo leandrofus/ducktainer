@@ -418,6 +418,25 @@ func (s *Server) swarmNames(ctx context.Context, c *docker.Client) swarmNames {
 
 // ---- services ----
 
+func stripServiceEnv(svc map[string]any) {
+	for _, key := range []string{"Spec", "PreviousSpec"} {
+		spec, _ := svc[key].(map[string]any)
+		tt, _ := spec["TaskTemplate"].(map[string]any)
+		cs, _ := tt["ContainerSpec"].(map[string]any)
+		raw, ok := cs["Env"].([]any)
+		if !ok {
+			continue
+		}
+		out := make([]string, len(raw))
+		for i, v := range raw {
+			s, _ := v.(string)
+			k, _, _ := strings.Cut(s, "=")
+			out[i] = k
+		}
+		cs["Env"] = out
+	}
+}
+
 func (s *Server) listServices(w http.ResponseWriter, r *http.Request) {
 	c, err := s.ep(r)
 	if err != nil {
@@ -431,6 +450,11 @@ func (s *Server) listServices(w http.ResponseWriter, r *http.Request) {
 	}
 	if svcs == nil {
 		svcs = []map[string]any{}
+	}
+	if envNamesOnly(r) {
+		for _, svc := range svcs {
+			stripServiceEnv(svc)
+		}
 	}
 	writeJSON(w, svcs)
 }
@@ -465,6 +489,9 @@ func (s *Server) inspectService(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeErr(w, err)
 		return
+	}
+	if envNamesOnly(r) {
+		stripServiceEnv(svc)
 	}
 	writeJSON(w, map[string]any{"service": svc, "tasks": tasks})
 }
@@ -941,6 +968,9 @@ func (s *Server) getSwarmStack(w http.ResponseWriter, r *http.Request) {
 	resp := map[string]any{"stack": st}
 	if st.Managed {
 		if f, err := s.swarmFiles(r.Context(), c, r.PathValue("ep"), st); err == nil {
+			if f.Env != "" && envNamesOnly(r) {
+				f.Env = strings.Join(envNames(compose.ParseEnv(f.Env)), "\n")
+			}
 			resp["files"] = f
 		} else {
 			resp["files_error"] = i18n.Render(err, reqLang(r))

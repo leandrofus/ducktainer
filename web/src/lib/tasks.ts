@@ -119,7 +119,9 @@ export function taskTitle(method: string, path: string): string {
     case 'registries':
       return del ? tr('Delete registry {0}', segs[1]) : tr('Save registry')
     case 'settings':
-      return segs[1] === 'rotate-token' ? tr('Rotate token') : tr('Save settings')
+      if (segs[1] === 'rotate-token') return tr('Rotate token')
+      if (segs[1] === 'readonly-token') return del ? tr('Revoke read-only token') : tr('Generate read-only token')
+      return tr('Save settings')
     case 'tunnels':
       return tr('Close tunnel')
   }

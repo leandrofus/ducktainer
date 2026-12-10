@@ -33,6 +33,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/settings/access/test", s.admin(s.accessTest))
 	mux.HandleFunc("PUT /api/settings", s.admin(s.putSettings))
 	mux.HandleFunc("POST /api/settings/rotate-token", s.admin(s.rotateToken))
+	mux.HandleFunc("POST /api/settings/readonly-token", s.admin(s.rotateReadOnlyToken))
+	mux.HandleFunc("DELETE /api/settings/readonly-token", s.admin(s.revokeReadOnlyToken))
 	mux.HandleFunc("GET /api/templates", s.auth(s.listTemplates))
 	mux.HandleFunc("GET /api/templates/compose", s.auth(s.templateCompose))
 	mux.HandleFunc("GET /api/tunnels", s.auth(s.listTunnels))

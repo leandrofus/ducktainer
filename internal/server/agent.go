@@ -44,7 +44,7 @@ func (s *Server) agentEndpoint(token string) (config.Endpoint, bool) {
 	}
 	for _, ep := range s.Cfg.Snapshot().Endpoints {
 		if ep.Agent() && ep.Token != "" && subtle.ConstantTimeCompare([]byte(token), []byte(ep.Token)) == 1 {
-			if s.Cfg.CheckToken(token) {
+			if s.Cfg.CheckToken(token) || s.Cfg.CheckReadOnlyToken(token) {
 				// registered by an earlier version with the admin token
 				log.Printf("[agent] %q uses the admin token: give the host its own token in Settings → Hosts and reinstall the agent", ep.Name)
 				return config.Endpoint{}, false

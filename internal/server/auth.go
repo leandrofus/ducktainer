@@ -115,13 +115,17 @@ func (s *Server) currentRole(user string) (string, error) {
 func (s *Server) session(r *http.Request) (*Session, error) {
 	snap := s.Cfg.Snapshot()
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
-		if !snap.Auth.TokenLogin {
+		tok := strings.TrimPrefix(h, "Bearer ")
+		if snap.Auth.TokenLogin && snap.CheckToken(tok) {
+			return &Session{User: "token", Role: auth.RoleAdmin, Method: "token"}, nil
+		}
+		if snap.CheckReadOnlyToken(tok) {
+			return &Session{User: "readonly-token", Role: auth.RoleViewer, Method: "readonly-token"}, nil
+		}
+		if !snap.Auth.TokenLogin && snap.ReadOnlyTokenHash == "" {
 			return nil, i18n.Errorf("token access is disabled")
 		}
-		if !snap.CheckToken(strings.TrimPrefix(h, "Bearer ")) {
-			return nil, i18n.Errorf("invalid token")
-		}
-		return &Session{User: "token", Role: auth.RoleAdmin, Method: "token"}, nil
+		return nil, i18n.Errorf("invalid token")
 	}
 	c, err := r.Cookie(cookieName)
 	if err != nil {
@@ -139,6 +143,10 @@ func (s *Server) session(r *http.Request) (*Session, error) {
 	switch sess.Method {
 	case "token":
 		if !snap.Auth.TokenLogin || sess.TokenHash != sessionTokenHash(snap.TokenHash) {
+			return nil, i18n.Errorf("session revoked")
+		}
+	case "readonly-token":
+		if snap.ReadOnlyTokenHash == "" || sess.TokenHash != sessionTokenHash(snap.ReadOnlyTokenHash) {
 			return nil, i18n.Errorf("session revoked")
 		}
 	case "pam":
@@ -258,15 +266,19 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var sess Session
 	switch {
 	case body.Token != "":
-		if !snap.Auth.TokenLogin {
+		tok := strings.TrimSpace(body.Token)
+		switch {
+		case snap.Auth.TokenLogin && snap.CheckToken(tok):
+			sess = Session{User: "token", Role: auth.RoleAdmin, Method: "token", Exp: exp, TokenHash: sessionTokenHash(snap.TokenHash)}
+		case snap.CheckReadOnlyToken(tok):
+			sess = Session{User: "readonly-token", Role: auth.RoleViewer, Method: "readonly-token", Exp: exp, TokenHash: sessionTokenHash(snap.ReadOnlyTokenHash)}
+		case !snap.Auth.TokenLogin && snap.ReadOnlyTokenHash == "":
 			fail(i18n.Errorf("token access is disabled"), http.StatusForbidden)
 			return
-		}
-		if !snap.CheckToken(strings.TrimSpace(body.Token)) {
+		default:
 			fail(i18n.Errorf("wrong token"), http.StatusUnauthorized)
 			return
 		}
-		sess = Session{User: "token", Role: auth.RoleAdmin, Method: "token", Exp: exp, TokenHash: sessionTokenHash(snap.TokenHash)}
 	case body.Username != "":
 		if !snap.Auth.PAM {
 			fail(i18n.Errorf("system-user access is disabled"), http.StatusForbidden)

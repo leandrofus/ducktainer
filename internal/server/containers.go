@@ -3,7 +3,9 @@ package server
 import (
 	"archive/tar"
 	"bufio"
+	"bytes"
 	"context"
+	"ducktainer/internal/auth"
 	"ducktainer/internal/i18n"
 	"encoding/json"
 	"errors"
@@ -47,12 +49,90 @@ func (s *Server) listContainers(w http.ResponseWriter, r *http.Request) {
 	s.proxyJSON(w, r, "/containers/json", q)
 }
 
+// envNamesOnly reports whether environment variable values must be stripped
+// from container/service/stack inspection responses. Non-admin sessions
+// (including the read-only API token) always get names only; admins can opt
+// in with ?env=names.
+func envNamesOnly(r *http.Request) bool {
+	if sess := sessionFrom(r.Context()); sess == nil || sess.Role != auth.RoleAdmin {
+		return true
+	}
+	return r.URL.Query().Get("env") == "names"
+}
+
+func envNames(env []string) []string {
+	if env == nil {
+		return nil
+	}
+	out := make([]string, len(env))
+	for i, kv := range env {
+		k, _, _ := strings.Cut(kv, "=")
+		out[i] = k
+	}
+	return out
+}
+
+func stripInspectEnv(raw json.RawMessage) (json.RawMessage, error) {
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &top); err != nil {
+		return raw, err
+	}
+	cfgRaw, ok := top["Config"]
+	if !ok || len(cfgRaw) == 0 || bytes.Equal(bytes.TrimSpace(cfgRaw), []byte("null")) {
+		return raw, nil
+	}
+	var cfg map[string]json.RawMessage
+	if err := json.Unmarshal(cfgRaw, &cfg); err != nil {
+		return raw, err
+	}
+	envRaw, ok := cfg["Env"]
+	if !ok || len(envRaw) == 0 || bytes.Equal(bytes.TrimSpace(envRaw), []byte("null")) {
+		return raw, nil
+	}
+	var env []string
+	if err := json.Unmarshal(envRaw, &env); err != nil {
+		return raw, err
+	}
+	stripped, err := json.Marshal(envNames(env))
+	if err != nil {
+		return raw, err
+	}
+	cfg["Env"] = stripped
+	newCfg, err := json.Marshal(cfg)
+	if err != nil {
+		return raw, err
+	}
+	top["Config"] = newCfg
+	return json.Marshal(top)
+}
+
 func (s *Server) inspectContainer(w http.ResponseWriter, r *http.Request) {
 	q := url.Values{}
 	if r.URL.Query().Get("size") == "1" {
 		q.Set("size", "1")
 	}
-	s.proxyJSON(w, r, "/containers/"+url.PathEscape(r.PathValue("id"))+"/json", q)
+	p := "/containers/" + url.PathEscape(r.PathValue("id")) + "/json"
+	if !envNamesOnly(r) {
+		s.proxyJSON(w, r, p, q)
+		return
+	}
+	c, err := s.ep(r)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	var out json.RawMessage
+	if err := c.Get(r.Context(), p, q, &out); err != nil {
+		writeErr(w, err)
+		return
+	}
+	out, err = stripInspectEnv(out)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(out)
 }
 
 func (s *Server) containerTop(w http.ResponseWriter, r *http.Request) {
@@ -76,7 +156,11 @@ func (s *Server) containerSpec(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	writeJSON(w, specFromInspect(in))
+	sp := specFromInspect(in)
+	if envNamesOnly(r) {
+		sp.Env = envNames(sp.Env)
+	}
+	writeJSON(w, sp)
 }
 
 func (s *Server) containerAction(w http.ResponseWriter, r *http.Request) {
