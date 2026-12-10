@@ -3,8 +3,8 @@ name: Release
 # Runs on a tag like v0.2.0: tag.yml creates it (and starts this workflow)
 # when a version bump reaches main; pushing one by hand works too. Builds the
 # rpm/deb packages (amd64, arm64, with PAM), the static binaries and the
-# Windows MSI, and attaches them to the GitHub release, plus version-less
-# "latest" copies of the packages for stable links.
+# Windows MSI in parallel, then publishes all assets (and SHA256SUMS) in a
+# single step so immutable releases succeed.
 on:
   push:
     tags: ['v*']
@@ -18,7 +18,7 @@ concurrency:
   group: release-${{ github.ref }}
 
 jobs:
-  release:
+  build:
     # a manual run on a branch must not publish anything
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -56,24 +56,21 @@ jobs:
             cp "$f" "ducktainer_latest_$arch.deb"
           done
           ls -l ducktainer-latest.* ducktainer_latest_*
-      - name: Checksums
-        run: |
-          cd dist && sha256sum ducktainer-*.rpm ducktainer_*.deb ducktainer-linux-* ducktainer-darwin-* ducktainer-windows-* > SHA256SUMS
-      - name: Publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          files="dist/*.rpm dist/*.deb dist/ducktainer-linux-* dist/ducktainer-darwin-* dist/ducktainer-windows-* dist/SHA256SUMS"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" $files --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" $files --title "ducktainer ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag
-          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-unix
+          path: |
+            dist/*.rpm
+            dist/*.deb
+            dist/ducktainer-linux-*
+            dist/ducktainer-darwin-*
+            dist/ducktainer-windows-*
+          retention-days: 1
 
   msi:
     # Windows installer (service + sign-in with Windows accounts), built with
-    # WiX on Windows and added to the release made above
-    needs: release
+    # WiX on Windows in parallel with the Linux/macOS build.
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
@@ -100,25 +97,38 @@ jobs:
           Remove-Item Env:CGO_ENABLED, Env:GOOS, Env:GOARCH
           ./packaging/windows/build-msi.ps1 -Version $v -Exe dist/ducktainer.exe -Out "dist/ducktainer-$v-x64.msi" -AgentDir dist/agent
           Copy-Item "dist/ducktainer-$v-x64.msi" dist/ducktainer-latest-x64.msi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-msi
+          path: dist/ducktainer-*-x64.msi
+          retention-days: 1
+
+  publish:
+    needs: [build, msi]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          ls -la dist
+          cd dist && sha256sum ducktainer-*.rpm ducktainer_*.deb ducktainer-linux-* ducktainer-darwin-* ducktainer-windows-* ducktainer-*.msi > SHA256SUMS
       - name: Publish
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          $v = "$env:GITHUB_REF_NAME".TrimStart('v')
-          gh release download $env:GITHUB_REF_NAME -p SHA256SUMS -D sums
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $lines = Get-Content sums/SHA256SUMS | Where-Object { $_ -notmatch '\.msi$' }
-          foreach ($f in "ducktainer-$v-x64.msi", 'ducktainer-latest-x64.msi') {
-            $lines += "$((Get-FileHash "dist/$f" -Algorithm SHA256).Hash.ToLower())  $f"
-          }
-          [IO.File]::WriteAllText("$PWD/dist/SHA256SUMS", ($lines -join "`n") + "`n")
-          gh release upload $env:GITHUB_REF_NAME "dist/ducktainer-$v-x64.msi" dist/ducktainer-latest-x64.msi dist/SHA256SUMS --clobber
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          gh release create "$GITHUB_REF_NAME" \
+            dist/*.rpm dist/*.deb dist/ducktainer-linux-* dist/ducktainer-darwin-* dist/ducktainer-windows-* dist/*.msi dist/SHA256SUMS \
+            --title "ducktainer ${GITHUB_REF_NAME#v}" \
+            --generate-notes \
+            --verify-tag
 
   site:
-    needs: [release, msi]
-    if: always() && needs.release.result == 'success'
+    needs: publish
     runs-on: ubuntu-latest
     steps:
       - name: Rebuild the site
