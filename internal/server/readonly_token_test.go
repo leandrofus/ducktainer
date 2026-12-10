@@ -3,11 +3,9 @@ package server_test
 import (
 	"bytes"
 	"encoding/json"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -17,11 +15,6 @@ import (
 
 func startFakeDocker(t *testing.T) (string, func()) {
 	t.Helper()
-	sock := filepath.Join(t.TempDir(), "docker.sock")
-	ln, err := net.Listen("unix", sock)
-	if err != nil {
-		t.Fatal(err)
-	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/containers/json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -78,9 +71,8 @@ func startFakeDocker(t *testing.T) (string, func()) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"ServerVersion":"27.0.0","OperatingSystem":"Linux","Containers":1,"ContainersRunning":1}`))
 	})
-	srv := &http.Server{Handler: mux}
-	go srv.Serve(ln)
-	return "unix://" + sock, func() { srv.Close(); ln.Close() }
+	ts := httptest.NewServer(mux)
+	return ts.URL, ts.Close
 }
 
 func doReq(h http.Handler, method, path, token string, body []byte) *httptest.ResponseRecorder {
