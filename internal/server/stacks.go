@@ -270,6 +270,9 @@ func (s *Server) getStack(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := map[string]any{"stack": st}
 	if f, err := s.files(r.Context(), c, st); err == nil {
+		if f.Env != "" && envNamesOnly(r) {
+			f.Env = strings.Join(envNames(compose.ParseEnv(f.Env)), "\n")
+		}
 		resp["files"] = f
 	} else {
 		resp["files_error"] = i18n.Render(err, reqLang(r))

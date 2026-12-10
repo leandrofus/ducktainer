@@ -34,6 +34,7 @@ interface AccessInfo {
   os: string
   pam: { enabled: boolean; built: boolean; mode: string }
   token_login: boolean
+  readonly_token: boolean
   allow_root: boolean
   roles: Role[]
 }
@@ -475,8 +476,9 @@ function Network({ info, draft, setAllow }: { info: AccessInfo; draft: Draft; se
 
 // ---------- sign-in ----------
 
-function SignIn({ info, draft, setAuth }: { info: AccessInfo; draft: Draft; setAuth: (a: Partial<AuthT>) => void }) {
+function SignIn({ info, draft, setAuth, onReload }: { info: AccessInfo; draft: Draft; setAuth: (a: Partial<AuthT>) => void; onReload: () => void }) {
   const [token, setToken] = useState('')
+  const [roToken, setRoToken] = useState('')
   const a = draft.auth
   return (
     <div className="acc-section">
@@ -526,6 +528,56 @@ function SignIn({ info, draft, setAuth }: { info: AccessInfo; draft: Draft; setA
           >
             <RefreshCw size={14} /> {t('Rotate token')}
           </button>
+        </div>
+      </div>
+
+      <div className="acc-block">
+        <div className="row gap">
+          <h4 className="grow"><Eye size={15} /> {t('Read-only API token')}</h4>
+          <Tag tone={info.readonly_token ? 'ok' : undefined}>{info.readonly_token ? t('Active') : t('Disabled')}</Tag>
+        </div>
+        <p className="help">
+          {t('Authorizes read-only API requests (Authorization: Bearer) for monitoring or dashboards: cannot run actions, open terminals, download files or read environment variable values. Only its hash is stored.')}{' '}
+          <code>{info.os === 'windows' ? '' : 'sudo '}ducktainer token --read-only --rotate</code>
+        </p>
+        {roToken && (
+          <div className="token-box mono">
+            <span className="ellipsis">{roToken}</span>
+            <button className="icon-btn" onClick={() => copy(roToken)}><ClipboardCopy size={14} /></button>
+          </div>
+        )}
+        <div className="row gap">
+          <button
+            className={info.readonly_token ? 'btn btn-sm' : 'btn btn-primary btn-sm'}
+            onClick={async () => {
+              if (info.readonly_token && !(await confirm({ title: t('Rotate read-only token'), body: t('Clients using the current read-only token will need the new one.'), danger: true, confirm: t('Rotate') }))) return
+              try {
+                setRoToken((await api.post('/settings/readonly-token')).token)
+                onReload()
+              } catch (e) {
+                toast.err(e)
+              }
+            }}
+          >
+            <RefreshCw size={14} /> {info.readonly_token ? t('Rotate token') : t('Generate token')}
+          </button>
+          {info.readonly_token && (
+            <button
+              className="btn btn-danger-ghost btn-sm"
+              onClick={async () => {
+                if (!(await confirm({ title: t('Revoke read-only token'), body: t('Clients using the read-only token will lose access immediately.'), danger: true, confirm: t('Revoke') }))) return
+                try {
+                  await api.del('/settings/readonly-token')
+                  setRoToken('')
+                  onReload()
+                } catch (e) {
+                  toast.err(e)
+                }
+              }}
+            >
+              <X size={14} /> {t('Revoke')}
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -592,7 +644,7 @@ export function AccessSettings() {
       />
       {sub === 'people' && <People info={info.data} draft={draft} setAuth={setAuth} go={setSub} />}
       {sub === 'network' && <Network info={info.data} draft={draft} setAllow={setAllow} />}
-      {sub === 'signin' && <SignIn info={info.data} draft={draft} setAuth={setAuth} />}
+      {sub === 'signin' && <SignIn info={info.data} draft={draft} setAuth={setAuth} onReload={info.reload} />}
       {sub === 'startmenu' && <StartMenu />}
       {(dirtyAuth || dirtyAllow) && (
         <div className="savebar dirty">

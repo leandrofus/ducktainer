@@ -69,7 +69,7 @@ Usage:
                                                       Interactive shell (picks bash/ash/sh)
 
   ducktainer auth show | set … | test <user>             Sign-in with system users (PAM) and roles by group
-  ducktainer token [--rotate]                            Show/rotate the access token (emergency/API)
+  ducktainer token [--read-only] [--rotate | --revoke]   Show/rotate the access token (or read-only API token)
   ducktainer allow ls | add <IP|CIDR|host>... | rm <entry>...
   ducktainer endpoint ls | add <name> <url> [--token T] [--tls] [--fingerprint F] [--key file] | rm <name>
                        url: unix:///var/run/docker.sock · ssh://user@host[:port] · tcp://host:2376 · agent://name
@@ -606,11 +606,41 @@ func cmdShell(args []string) error {
 }
 
 func cmdToken(args []string) error {
+	fs := newFlagSet("token")
+	rotate := fs.Bool("rotate", false, i18n.Sprintf("create and print a new token"))
+	readOnly := fs.Bool("read-only", false, i18n.Sprintf("manage the read-only API token"))
+	revoke := fs.Bool("revoke", false, i18n.Sprintf("revoke the read-only API token"))
+	fs.Parse(args)
 	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
-	if len(args) > 0 && args[0] == "--rotate" {
+	if *readOnly {
+		if *revoke {
+			if err := cfg.Update(func(c *config.Config) error { c.SetReadOnlyToken(""); return nil }); err != nil {
+				return err
+			}
+			i18n.Fprintf(os.Stderr, "read-only token revoked\n")
+			return nil
+		}
+		if *rotate {
+			t := config.NewToken()
+			if err := cfg.Update(func(c *config.Config) error { c.SetReadOnlyToken(t); return nil }); err != nil {
+				return err
+			}
+			i18n.Fprintf(os.Stderr, "read-only token rotated; running services pick it up automatically\n")
+			fmt.Println(t)
+			return nil
+		}
+		if cfg.Snapshot().ReadOnlyTokenHash != "" {
+			return i18n.Errorf("the read-only token is stored hashed and cannot be shown again: `ducktainer token --read-only --rotate` creates and prints a new one")
+		}
+		return i18n.Errorf("no read-only token configured: `ducktainer token --read-only --rotate` creates and prints one")
+	}
+	if *revoke {
+		return i18n.Errorf("--revoke only applies to the read-only token (`ducktainer token --read-only --revoke`)")
+	}
+	if *rotate {
 		t := config.NewToken()
 		if err := cfg.Update(func(c *config.Config) error { c.SetToken(t); return nil }); err != nil {
 			return err
@@ -983,9 +1013,11 @@ func cmdAuth(args []string) error {
 	}
 	switch sub {
 	case "show":
-		a := cfg.Snapshot().Auth
+		snap := cfg.Snapshot()
+		a := snap.Auth
 		i18n.Printf("system users (PAM):  %v   [PAM service %q · %s]\n", a.PAM, a.PAMService, i18n.Sprintf(auth.Mode()))
 		i18n.Printf("token sign-in:       %v\n", a.TokenLogin)
+		i18n.Printf("read-only token:     %v\n", snap.ReadOnlyTokenHash != "")
 		i18n.Printf("admin groups:        %s\n", strings.Join(a.AdminGroups, ", "))
 		i18n.Printf("read-only groups:    %s\n", strings.Join(a.ViewerGroups, ", "))
 		i18n.Printf("admin users:         %s\n", strings.Join(a.AdminUsers, ", "))

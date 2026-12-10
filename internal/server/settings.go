@@ -351,6 +351,23 @@ func (s *Server) rotateToken(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"token": token})
 }
 
+func (s *Server) rotateReadOnlyToken(w http.ResponseWriter, r *http.Request) {
+	token := config.NewToken()
+	if err := s.Cfg.Update(func(cfg *config.Config) error { cfg.SetReadOnlyToken(token); return nil }); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, map[string]string{"token": token})
+}
+
+func (s *Server) revokeReadOnlyToken(w http.ResponseWriter, r *http.Request) {
+	if err := s.Cfg.Update(func(cfg *config.Config) error { cfg.SetReadOnlyToken(""); return nil }); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
 func (s *Server) listTemplates(w http.ResponseWriter, r *http.Request) {
 	list, status := s.Catalog.List(r.Context(), r.URL.Query().Get("refresh") == "1")
 	writeJSON(w, map[string]any{"templates": list, "sources": status})
@@ -417,8 +434,9 @@ func (s *Server) accessInfo(w http.ResponseWriter, r *http.Request) {
 		"service_user":  me,
 		"os":            runtime.GOOS,
 		"pam":           map[string]any{"enabled": a.PAM, "built": auth.Available, "mode": i18n.T(reqLang(r), auth.Mode())},
-		"token_login":   a.TokenLogin,
-		"allow_root":    a.AllowRoot,
+		"token_login":    a.TokenLogin,
+		"readonly_token": snap.ReadOnlyTokenHash != "",
+		"allow_root":     a.AllowRoot,
 		"roles": []roleInfo{
 			{Role: auth.RoleAdmin, Groups: groups(a.AdminGroups), Users: users(a.AdminUsers)},
 			{Role: auth.RoleViewer, Groups: groups(a.ViewerGroups), Users: users(a.ViewerUsers)},

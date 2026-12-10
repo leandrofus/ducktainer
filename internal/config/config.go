@@ -253,6 +253,9 @@ type Config struct {
 	// TokenHash is the SHA-256 of the access token; the token itself is
 	// never stored (see SetToken, CheckToken).
 	TokenHash string `json:"token_hash"`
+	// ReadOnlyTokenHash is the SHA-256 of the optional read-only API token
+	// (viewer role; empty means disabled).
+	ReadOnlyTokenHash string `json:"readonly_token_hash,omitempty"`
 	// SessionSecret signs login cookies; rotating it logs everyone out.
 	// Like endpoint tokens and registry passwords it is sealed on disk.
 	SessionSecret string           `json:"session_secret"`
@@ -404,7 +407,7 @@ func (c *Config) decode(data []byte) error {
 		}
 	}
 	c.Alerts = o.Alerts
-	c.TokenHash, c.SessionSecret, c.Auth = o.TokenHash, o.SessionSecret, o.Auth
+	c.TokenHash, c.ReadOnlyTokenHash, c.SessionSecret, c.Auth = o.TokenHash, o.ReadOnlyTokenHash, o.SessionSecret, o.Auth
 	c.Cloudflare, c.Exposures, c.Shortcuts, c.Forwards = o.Cloudflare, o.Exposures, o.Shortcuts, o.Forwards
 	c.Allow, c.Endpoints, c.Registry, c.Templates = o.Allow, o.Endpoints, o.Registry, o.Templates
 	if o.LegacyToken != "" {
@@ -627,8 +630,9 @@ func (c *Config) clone() *Config {
 		Shortcuts:     sc,
 		Cloudflare:    cf,
 		Exposures:     xs,
-		TokenHash:     c.TokenHash,
-		SessionSecret: c.SessionSecret,
+		TokenHash:         c.TokenHash,
+		ReadOnlyTokenHash: c.ReadOnlyTokenHash,
+		SessionSecret:     c.SessionSecret,
 		Auth:          a,
 		Allow:         append([]string(nil), c.Allow...),
 		Endpoints:     append([]Endpoint(nil), c.Endpoints...),
