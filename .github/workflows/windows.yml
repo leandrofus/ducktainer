@@ -49,6 +49,7 @@ jobs:
         with:
           name: msi
           path: dist/ducktainer-0.0.1-x64.msi
+          retention-days: 1
       - name: Install, sign in, upgrade, uninstall
         shell: pwsh
         run: ./packaging/windows/test-msi.ps1 -Msi dist/ducktainer-0.0.1-x64.msi -Upgrade dist/ducktainer-0.0.2-x64.msi -UpgradeVersion v0.0.2 -Uninstall
