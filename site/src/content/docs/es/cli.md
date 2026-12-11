@@ -14,7 +14,7 @@ order: 6
 | `ducktainer setup [--dry-run]` | Adapta el servicio a la instalación de Docker |
 | `ducktainer auth show \| set … \| test <usuario>` | Entrada con usuarios del sistema y asignación de roles |
 | `ducktainer allow ls \| add \| rm` | Lista de direcciones permitidas |
-| `ducktainer token --rotate` | Nuevo token de emergencia/API (solo se guarda su hash) |
+| `ducktainer token [--read-only] [--rotate \| --revoke]` | Rota el token de emergencia/API, o crea/rota/revoca el token de solo lectura de la API (se guarda como hash) |
 | `ducktainer endpoint ls \| add \| rm` | Hosts Docker (`unix://`, `ssh://usuario@host`, `tcp://host:2376`, `agent://nombre`) |
 | `ducktainer registry ls \| add \| rm` | Credenciales de registries privados (`--hosts` limita qué hosts las reciben) |
 | `ducktainer ps \| logs \| sh` | Contenedores por stack, logs de un contenedor o de un stack entero, shell interactiva (elige bash/ash/sh) |

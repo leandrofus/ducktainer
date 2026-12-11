@@ -11,7 +11,7 @@ Las cuentas son usuarios normales del sistema, locales o de LDAP/SSSD/FreeIPA. E
 | Rol | Grupos (por defecto) | Puede |
 |---|---|---|
 | **Administrador** | `ducktainer-admins`, `docker` | todo: contenedores, stacks, imágenes, terminales, configuración y usuarios |
-| **Solo lectura** | `ducktainer-viewers` | ver contenedores, stacks, imágenes, redes, volúmenes y hosts; no puede modificar nada, abrir terminales, explorar ni descargar archivos, ni ver el resto de la configuración. Las contraseñas de las cadenas de conexión se ocultan |
+| **Solo lectura** | `ducktainer-viewers` | ver contenedores, stacks, imágenes, redes, volúmenes y hosts; no puede modificar nada, abrir terminales, explorar ni descargar archivos, ni ver el resto de la configuración. Las contraseñas de las cadenas de conexión y los valores de variables de entorno se ocultan (solo se devuelven los nombres) |
 
 ```sh
 sudo useradd -m ana && sudo passwd ana       # solo si la cuenta no existe
@@ -41,3 +41,5 @@ sudo systemctl restart ducktainer       # ahora escucha en 0.0.0.0:9900, con TLS
 Abre `https://<servidor>:9900` y entra con tu usuario y contraseña del sistema.
 
 El **token de emergencia** entra como administrador y autoriza la API (`Authorization: Bearer`). Solo se guarda su hash, así que se muestra una vez: `sudo ducktainer token --rotate` crea e imprime uno nuevo. Para permitir solo usuarios del sistema, desactívalo con `sudo ducktainer auth set --token-login off`.
+
+El **token de solo lectura para la API** (opcional) autoriza peticiones a la API (`Authorization: Bearer`) con rol de solo lectura — útil para monitoreo o paneles de infraestructura (contenedores, health, stats y logs) sin permitir acciones, terminales, descargas de archivos ni acceso a configuración. Funciona incluso con `--token-login` desactivado, solo se guarda su hash y puede crearse, rotarse o revocarse desde **Configuración → Acceso → Inicio de sesión** o por CLI (`sudo ducktainer token --read-only --rotate` / `--revoke`). En los endpoints de `inspect`/`spec`, las sesiones de solo lectura devuelven siempre únicamente los nombres de las variables de entorno sin valores; los administradores también pueden pedir solo los nombres con `?env=names`.

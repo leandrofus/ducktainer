@@ -20,7 +20,7 @@ Docker management in a single binary. ducktainer gives you a web UI for containe
 - **Tunnels and publishing**: open a private tunnel to any container port, or publish a web port to the internet through Cloudflare.
 - **Swarm**: manage the cluster, services, nodes, secrets, configs and swarm stacks.
 - **Remote hosts**: reach other machines over SSH, over TLS, or through an outbound agent for hosts behind NAT. Nothing to install on the remote for SSH.
-- **Access**: sign in with Linux or Windows accounts. Roles come from system groups, and the allowlist drops unknown connections before TLS.
+- **Access**: sign in with Linux or Windows accounts. Roles come from system groups, the allowlist drops unknown connections before TLS, and an optional read-only API token lets dashboards or monitoring inspect hosts without running actions, opening shells or reading environment variable values.
 - **Audit log**: every sign-in, change and terminal session is recorded.
 
 The web UI and the CLI are available in English, Spanish and Russian.
@@ -84,7 +84,7 @@ The [documentation](https://leandrofus.github.io/ducktainer/docs/) covers each s
 
 - The service runs as an unprivileged user. Only password checks run as root, in a socket-activated helper.
 - Secrets in the configuration are encrypted with AES-256-GCM, using a key kept outside the data directory. Back up `/etc/ducktainer/secret.key` separately.
-- The emergency access token is stored only as a hash.
+- The emergency access token and the optional read-only API token are stored only as hashes (`ducktainer token --read-only --rotate`). Read-only sessions (and `?env=names`) return only environment variable names on inspect, never their values.
 
 ducktainer controls the Docker API of every host it manages, which is equivalent to root on those hosts. Protect the ducktainer server and its admin accounts as you would the hosts themselves.
 
