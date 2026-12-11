@@ -14,7 +14,7 @@ order: 6
 | `ducktainer setup [--dry-run]` | Настраивает службу под установку Docker |
 | `ducktainer auth show \| set … \| test <user>` | Вход под системным пользователем и сопоставление ролей |
 | `ducktainer allow ls \| add \| rm` | Список разрешённых сетевых адресов |
-| `ducktainer token --rotate` | Новый аварийный/API-токен (хранится только его хеш) |
+| `ducktainer token [--read-only] [--rotate \| --revoke]` | Перевыпустить аварийный/API-токен или создать/перевыпустить/отозвать API-токен только для чтения (хранится только хеш) |
 | `ducktainer endpoint ls \| add \| rm` | Хосты Docker (`unix://`, `ssh://user@host`, `tcp://host:2376`, `agent://name`) |
 | `ducktainer registry ls \| add \| rm` | Учётные данные приватных реестров (`--hosts` ограничивает, каким хостам они передаются) |
 | `ducktainer ps \| logs \| sh` | Контейнеры по стекам, логи контейнера или всего стека, интерактивная оболочка (выбирает bash/ash/sh) |

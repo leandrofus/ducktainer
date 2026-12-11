@@ -19,7 +19,7 @@ Administración de Docker en un solo binario. ducktainer te da una interfaz web 
 - **Marketplace**: aplicaciones incluidas y cualquier lista de plantillas de Portainer, desplegadas como un stack editable.
 - **Swarm**: administración del clúster, servicios, nodos, secretos, configs y stacks de swarm.
 - **Hosts remotos**: se llega a otras máquinas por SSH, por TLS o con un agente saliente para hosts detrás de NAT. Con SSH no hay que instalar nada en el remoto.
-- **Acceso**: entras con cuentas de Linux o de Windows. Los roles salen de los grupos del sistema, y la lista de direcciones descarta las conexiones no permitidas antes del TLS.
+- **Acceso**: entras con cuentas de Linux o de Windows. Los roles salen de los grupos del sistema, la lista de direcciones descarta las conexiones no permitidas antes del TLS y un token opcional de solo lectura para la API permite que paneles o herramientas de monitoreo consulten contenedores sin ejecutar acciones, abrir shells ni leer valores de variables de entorno.
 - **Auditoría**: cada inicio de sesión, cambio y sesión de terminal queda registrado.
 
 La interfaz web y la CLI están disponibles en inglés, español y ruso.
@@ -83,7 +83,7 @@ La [documentación](https://leandrofus.github.io/ducktainer/es/docs/) explica ca
 
 - El servicio corre como usuario sin privilegios. Solo las comprobaciones de contraseña se ejecutan como root, en un ayudante activado por socket.
 - Los secretos de la configuración se cifran con AES-256-GCM, usando una clave guardada fuera del directorio de datos. Haz copia de `/etc/ducktainer/secret.key` por separado.
-- El token de acceso de emergencia se guarda solo como hash.
+- Tanto el token de acceso de emergencia como el token opcional de solo lectura para la API se guardan solo como hash (`ducktainer token --read-only --rotate`). Las sesiones de solo lectura (y `?env=names`) devuelven solo los nombres de las variables de entorno en `inspect`, nunca sus valores.
 
 ducktainer controla la API de Docker de cada host que administra, lo que equivale a root en esos hosts. Protege el servidor de ducktainer y sus cuentas de administrador igual que los propios hosts.
 

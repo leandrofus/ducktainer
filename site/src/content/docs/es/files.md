@@ -16,7 +16,7 @@ order: 7
 
 ## Secretos
 
-Los secretos de `config.json` (secreto de sesión, tokens de hosts, contraseñas de registries) se cifran con AES-256-GCM. El token de emergencia se guarda solo como hash SHA-256.
+Los secretos de `config.json` (secreto de sesión, tokens de hosts, contraseñas de registries) se cifran con AES-256-GCM. Tanto el token de emergencia como el token opcional de solo lectura para la API se guardan solo como hashes SHA-256.
 
 La clave se guarda aparte de los datos, así que una copia o backup de `/var/lib/ducktainer` no revela nada sin ella. **Haz copia de `/etc/ducktainer/secret.key` por separado**: sin ella no se puede leer la configuración.
 
