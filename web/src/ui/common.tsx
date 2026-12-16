@@ -1,7 +1,7 @@
 import { t as tr } from '../i18n'
 import { useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, MoreHorizontal } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronsDownUp, ChevronsUpDown, ChevronRight, MoreHorizontal } from 'lucide-react'
 import { useMenu, useMenuAt } from './ContextMenu'
 import type { MenuEntry } from './ContextMenu'
 import { hue, stateLabel, stateTone } from '../lib/format'
@@ -194,6 +194,9 @@ export function DataTable<T>({
   }, [sorted, groupBy])
 
   const flat = groups.flatMap(([, rs]) => rs)
+  const allCollapsed = groups.every(([g]) => collapsed.has(g))
+  const collapseAll = () => setCollapsed(new Set(groups.map(([g]) => g)))
+  const expandAll = () => setCollapsed(new Set())
   const sel = selected ?? new Set<string>()
   const allSelected = flat.length > 0 && flat.every((r) => sel.has(rowKey(r)))
 
@@ -239,13 +242,26 @@ export function DataTable<T>({
                 />
               </th>
             )}
-            {columns.map((c) => (
+            {columns.map((c, ci) => (
               <th
                 key={c.key}
                 style={{ width: c.width }}
                 className={`${c.sort ? 'sortable' : ''} ${c.className ?? ''}`}
                 onClick={() => c.sort && setSort((s) => ({ key: c.key, dir: s.key === c.key ? ((-s.dir) as 1 | -1) : 1 }))}
               >
+                {groupBy && ci === 0 && (
+                  <button
+                    className="icon-btn fold-all"
+                    title={allCollapsed ? tr('Expand all') : tr('Collapse all')}
+                    aria-label={allCollapsed ? tr('Expand all') : tr('Collapse all')}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      allCollapsed ? expandAll() : collapseAll()
+                    }}
+                  >
+                    {allCollapsed ? <ChevronsUpDown size={14} /> : <ChevronsDownUp size={14} />}
+                  </button>
+                )}
                 {c.label}
                 {sort.key === c.key && (sort.dir === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
               </th>
@@ -264,7 +280,14 @@ export function DataTable<T>({
                     n.has(g) ? n.delete(g) : n.add(g)
                     setCollapsed(n)
                   }}
-                  onContextMenu={groupMenu ? menu(() => groupMenu(g, rs), g || undefined) : undefined}
+                  onContextMenu={menu(
+                    () => [
+                      ...(groupMenu ? [...groupMenu(g, rs), 'sep' as const] : []),
+                      { label: tr('Collapse all'), icon: <ChevronsDownUp size={14} />, onClick: collapseAll },
+                      { label: tr('Expand all'), icon: <ChevronsUpDown size={14} />, onClick: expandAll },
+                    ],
+                    g || undefined,
+                  )}
                 >
                   {setSelected && (
                     <td className="col-check">
