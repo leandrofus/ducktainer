@@ -25,7 +25,29 @@ interface TokenList {
 // never part of a token unless ticked on purpose
 const RISKY = new Set(['containers:exec', 'containers:delete', 'files:write', 'config:write'])
 
-const list = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean)
+const SCOPE_INFO: Record<string, () => string> = {
+  'containers:read': () => t('List and inspect containers, stats and processes'),
+  'containers:lifecycle': () => t('Start, stop, restart, pause and resume'),
+  'containers:logs': () => t('Read container logs'),
+  'containers:recreate': () => t('Recreate a container, for example to update its image'),
+  'containers:delete': () => t('Delete containers'),
+  'containers:exec': () => t('Open a shell inside containers'),
+  'files:read': () => t('Browse and download container files'),
+  'files:write': () => t('Upload or change container files'),
+  'config:write': () => t('Create, edit, rename and duplicate containers'),
+  'resources:read': () => t('List images, networks, volumes, stacks and services'),
+}
+
+const PRESETS: { label: () => string; scopes: string[] }[] = [
+  { label: () => t('Read only'), scopes: ['containers:read', 'containers:logs', 'resources:read'] },
+  { label: () => t('Operator'), scopes: ['containers:read', 'containers:logs', 'containers:lifecycle'] },
+  { label: () => t('Deployer'), scopes: ['containers:read', 'containers:logs', 'containers:lifecycle', 'containers:recreate'] },
+]
+
+// one value per line (commas are accepted too)
+const lines = (v: string) => v.split(/[\n,]/).map((x) => x.trim()).filter(Boolean)
+
+const EXPIRY = [30, 90, 365, 0]
 
 export function ScopedTokens() {
   const res = useResource<TokenList>('/settings/tokens')
@@ -35,7 +57,7 @@ export function ScopedTokens() {
   const [scopes, setScopes] = useState<string[]>(['containers:read'])
   const [eps, setEps] = useState('')
   const [cts, setCts] = useState('')
-  const [days, setDays] = useState('')
+  const [days, setDays] = useState(30)
   const [shown, setShown] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -47,18 +69,18 @@ export function ScopedTokens() {
     setScopes(['containers:read'])
     setEps('')
     setCts('')
-    setDays('')
+    setDays(30)
   }
   const create = async () => {
     setBusy(true)
     try {
-      const d = Number(days)
+      const d = days
       const r = await api.post('/settings/tokens', {
         name,
         description: desc,
         scopes,
-        endpoints: list(eps),
-        containers: list(cts),
+        endpoints: lines(eps),
+        containers: lines(cts),
         expires: d > 0 ? Math.floor(Date.now() / 1000) + d * 86400 : 0,
       })
       setShown(r.token)
@@ -89,21 +111,59 @@ export function ScopedTokens() {
         </div>
       )}
       {adding && (
-        <div className="col gap">
-          <input placeholder={t('Name')} value={name} onChange={(e) => setName(e.target.value)} />
-          <input placeholder={t('Description (optional)')} value={desc} onChange={(e) => setDesc(e.target.value)} />
-          <div className="col">
-            {res.data.scopes.map((s) => (
-              <label key={s} className="row gap">
-                <input type="checkbox" checked={scopes.includes(s)} onChange={(e) => setScopes(e.target.checked ? [...scopes, s] : scopes.filter((x) => x !== s))} />
-                <span className="mono">{s}</span>
-                {RISKY.has(s) && <Tag tone="warn">{t('powerful')}</Tag>}
-              </label>
-            ))}
+        <div className="tok-form">
+          <div className="grid-2">
+            <label className="field">
+              <span>{t('Name')}</span>
+              <input autoFocus placeholder="grafana, ci-deploy…" value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>{t('Expires')}</span>
+              <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+                {EXPIRY.map((d) => (
+                  <option key={d} value={d}>{d === 0 ? t('Never') : t('In {0} days', d)}</option>
+                ))}
+              </select>
+            </label>
           </div>
-          <input placeholder={t('Hosts (comma-separated, empty = all)')} value={eps} onChange={(e) => setEps(e.target.value)} />
-          <input placeholder={t('Containers: name globs or label:key=value (empty = all)')} value={cts} onChange={(e) => setCts(e.target.value)} />
-          <input type="number" min={0} placeholder={t('Expires in days (empty = never)')} value={days} onChange={(e) => setDays(e.target.value)} />
+          <label className="field">
+            <span>{t('Description (optional)')}</span>
+            <input placeholder={t('What is it for, who uses it')} value={desc} onChange={(e) => setDesc(e.target.value)} />
+          </label>
+
+          <div className="field">
+            <span>{t('Permissions')}</span>
+            <div className="row gap tok-presets">
+              {PRESETS.map((p) => (
+                <button key={p.scopes.join()} type="button" className="btn btn-sm" onClick={() => setScopes(p.scopes)}>{p.label()}</button>
+              ))}
+              <button type="button" className="btn btn-sm" onClick={() => setScopes([])}>{t('Clear')}</button>
+            </div>
+            <div className="tok-scopes">
+              {res.data.scopes.map((s) => (
+                <label key={s} className={`tok-scope${scopes.includes(s) ? ' on' : ''}${RISKY.has(s) ? ' risky' : ''}`}>
+                  <input type="checkbox" checked={scopes.includes(s)} onChange={(e) => setScopes(e.target.checked ? [...scopes, s] : scopes.filter((x) => x !== s))} />
+                  <span className="tok-scope-text">
+                    <span className="mono tok-scope-name">{s} {RISKY.has(s) && <Tag tone="warn">{t('powerful')}</Tag>}</span>
+                    <span className="help">{SCOPE_INFO[s]?.()}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid-2">
+            <label className="field">
+              <span>{t('Hosts')}</span>
+              <textarea rows={3} className="mono" placeholder={t('One host per line. Empty = all hosts.')} value={eps} onChange={(e) => setEps(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>{t('Containers')}</span>
+              <textarea rows={3} className="mono" placeholder={'web-*\nlabel:team=a\n' + t('One per line. Empty = all containers.')} value={cts} onChange={(e) => setCts(e.target.value)} />
+            </label>
+          </div>
+          <p className="help">{t('Containers accept name patterns (web-*) or labels (label:key=value).')}</p>
+
           <div className="row gap">
             <button className="btn btn-primary btn-sm" disabled={busy || !name.trim() || scopes.length === 0} onClick={create}>{t('Create token')}</button>
             <button className="btn btn-sm" onClick={reset}>{t('Cancel')}</button>
@@ -114,42 +174,52 @@ export function ScopedTokens() {
       {tokens.map((k) => {
         const expired = !!k.expires && k.expires * 1000 < Date.now()
         return (
-          <div key={k.id} className="row gap">
-            <div className="grow">
-              <strong>{k.name}</strong> {expired && <Tag tone="bad">{t('Expired')}</Tag>}
-              {k.description && <div className="muted small">{k.description}</div>}
-              <div className="muted small mono">{k.scopes.join(', ')}</div>
-              <div className="muted small">
-                {[k.endpoints?.length ? `${t('Hosts')}: ${k.endpoints.join(', ')}` : '', k.containers?.length ? `${t('Containers')}: ${k.containers.join(', ')}` : '', k.expires ? `${t('Expires')}: ${new Date(k.expires * 1000).toLocaleDateString()}` : t('Never expires')].filter(Boolean).join(' · ')}
+          <div key={k.id} className="tok-row">
+            <div className="tok-main">
+              <div className="row gap">
+                <strong>{k.name}</strong>
+                {expired && <Tag tone="bad">{t('Expired')}</Tag>}
+                <span className="muted small">{k.expires ? `${t('Expires')} ${new Date(k.expires * 1000).toLocaleDateString()}` : t('Never expires')}</span>
               </div>
+              {k.description && <div className="muted small">{k.description}</div>}
+              <div className="tok-tags">
+                {k.scopes.map((sc) => <Tag key={sc} tone={RISKY.has(sc) ? 'warn' : undefined}>{sc}</Tag>)}
+              </div>
+              {(k.endpoints?.length || k.containers?.length) ? (
+                <div className="muted small mono">
+                  {[k.endpoints?.length ? `${t('Hosts')}: ${k.endpoints.join(', ')}` : '', k.containers?.length ? `${t('Containers')}: ${k.containers.join(', ')}` : ''].filter(Boolean).join('  ·  ')}
+                </div>
+              ) : null}
             </div>
-            <button
-              className="btn btn-sm"
-              onClick={async () => {
-                if (!(await confirm({ title: t('Rotate token'), body: t('Clients using the current value of this token will need the new one.'), danger: true, confirm: t('Rotate') }))) return
-                try {
-                  setShown((await api.post(`/settings/tokens/${k.id}/rotate`)).token)
-                } catch (e) {
-                  toast.err(e)
-                }
-              }}
-            >
-              <RefreshCw size={14} /> {t('Rotate')}
-            </button>
-            <button
-              className="btn btn-danger-ghost btn-sm"
-              onClick={async () => {
-                if (!(await confirm({ title: t('Revoke token'), body: t('Clients using this token will lose access immediately.'), danger: true, confirm: t('Revoke') }))) return
-                try {
-                  await api.del(`/settings/tokens/${k.id}`)
-                  res.reload()
-                } catch (e) {
-                  toast.err(e)
-                }
-              }}
-            >
-              <X size={14} /> {t('Revoke')}
-            </button>
+            <div className="row gap">
+              <button
+                className="btn btn-sm"
+                onClick={async () => {
+                  if (!(await confirm({ title: t('Rotate token'), body: t('Clients using the current value of this token will need the new one.'), danger: true, confirm: t('Rotate') }))) return
+                  try {
+                    setShown((await api.post(`/settings/tokens/${k.id}/rotate`)).token)
+                  } catch (e) {
+                    toast.err(e)
+                  }
+                }}
+              >
+                <RefreshCw size={14} /> {t('Rotate')}
+              </button>
+              <button
+                className="btn btn-danger-ghost btn-sm"
+                onClick={async () => {
+                  if (!(await confirm({ title: t('Revoke token'), body: t('Clients using this token will lose access immediately.'), danger: true, confirm: t('Revoke') }))) return
+                  try {
+                    await api.del(`/settings/tokens/${k.id}`)
+                    res.reload()
+                  } catch (e) {
+                    toast.err(e)
+                  }
+                }}
+              >
+                <X size={14} /> {t('Revoke')}
+              </button>
+            </div>
           </div>
         )
       })}
