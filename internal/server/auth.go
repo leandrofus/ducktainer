@@ -37,7 +37,13 @@ type Session struct {
 	// TokenHash ties token sessions to the current token: rotating it
 	// logs those sessions out.
 	TokenHash string `json:"t,omitempty"`
+	// Token is the scoped API token behind a Bearer request (never in cookies).
+	Token *config.APIToken `json:"-"`
 }
+
+// RoleScoped marks sessions of scoped API tokens: they are never admins and
+// their reach is decided by the token (see authorizeToken).
+const RoleScoped = "scoped"
 
 type ctxKey struct{}
 
@@ -122,7 +128,10 @@ func (s *Server) session(r *http.Request) (*Session, error) {
 		if snap.CheckReadOnlyToken(tok) {
 			return &Session{User: "readonly-token", Role: auth.RoleViewer, Method: "readonly-token"}, nil
 		}
-		if !snap.Auth.TokenLogin && snap.ReadOnlyTokenHash == "" {
+		if at, ok := snap.FindAPIToken(tok); ok {
+			return &Session{User: "token:" + at.Name, Role: RoleScoped, Method: "api-token", Token: &at}, nil
+		}
+		if !snap.Auth.TokenLogin && snap.ReadOnlyTokenHash == "" && len(snap.APITokens) == 0 {
 			return nil, i18n.Errorf("token access is disabled")
 		}
 		return nil, i18n.Errorf("invalid token")
@@ -182,11 +191,15 @@ func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
 			writeErr(w, &httpError{http.StatusUnauthorized, err})
 			return
 		}
+		r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, sess))
+		if sess.Token != nil {
+			s.serveScoped(w, r, sess, h)
+			return
+		}
 		if sess.Role != auth.RoleAdmin && !viewerAllowed(r) {
 			writeErr(w, herr(http.StatusForbidden, "your role (%s) is read-only", sess.Role))
 			return
 		}
-		r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, sess))
 		if r.Method == http.MethodGet && !strings.HasSuffix(r.URL.Path, "/exec") {
 			h(w, r)
 			return
@@ -199,6 +212,32 @@ func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
 			Path: r.URL.Path, Status: sw.status, IP: access.RemoteIP(r, false).String(),
 		})
 	}
+}
+
+// serveScoped runs a request of a scoped token: it checks the token's
+// scopes and limits, and records every use (reads included) in the audit
+// log under the token's name.
+func (s *Server) serveScoped(w http.ResponseWriter, r *http.Request, sess *Session, h http.HandlerFunc) {
+	sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+	start := time.Now()
+	note := ""
+	switch r.Pattern {
+	case "GET /api/me", "GET /api/endpoints":
+		h(sw, r)
+	default:
+		w2, done, err := s.authorizeToken(sw, r, sess.Token)
+		if err != nil {
+			note = err.Error()
+			writeErr(sw, err)
+		} else {
+			h(w2, r)
+			done()
+		}
+	}
+	s.audit.write(auditEntry{
+		Time: start.UTC().Format(time.RFC3339), User: sess.User, Role: sess.Role, Method: r.Method,
+		Path: r.URL.Path, Status: sw.status, IP: access.RemoteIP(r, false).String(), Note: note,
+	})
 }
 
 func (s *Server) admin(h http.HandlerFunc) http.HandlerFunc {

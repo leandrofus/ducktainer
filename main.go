@@ -19,6 +19,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -606,6 +607,12 @@ func cmdShell(args []string) error {
 }
 
 func cmdToken(args []string) error {
+	if len(args) > 0 {
+		switch args[0] {
+		case "create", "list", "revoke", "rotate":
+			return cmdAPIToken(args[0], args[1:])
+		}
+	}
 	fs := newFlagSet("token")
 	rotate := fs.Bool("rotate", false, i18n.Sprintf("create and print a new token"))
 	readOnly := fs.Bool("read-only", false, i18n.Sprintf("manage the read-only API token"))
@@ -1217,5 +1224,104 @@ func cmdEngine(args []string) error {
 		return err
 	}
 	i18n.Printf("Docker is ready: host %s (%s). Open the UI with `ducktainer ui`.\n", res.Name, res.URL)
+	return nil
+}
+
+// parseExpiry accepts a duration (30d, 12h, 90m) or a date (2027-01-31).
+func parseExpiry(v string) (int64, error) {
+	if v == "" {
+		return 0, nil
+	}
+	if t, err := time.Parse("2006-01-02", v); err == nil {
+		return t.Unix(), nil
+	}
+	if n, ok := strings.CutSuffix(v, "d"); ok {
+		if d, err := strconv.Atoi(n); err == nil && d > 0 {
+			return time.Now().AddDate(0, 0, d).Unix(), nil
+		}
+	}
+	if d, err := time.ParseDuration(v); err == nil && d > 0 {
+		return time.Now().Add(d).Unix(), nil
+	}
+	return 0, i18n.Errorf("invalid expiry %q: use 30d, 12h or a date like 2027-01-31", v)
+}
+
+func splitList(v string) []string {
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// cmdAPIToken manages named, scoped API tokens:
+//
+//	ducktainer token create --name n --scopes containers:read,containers:lifecycle [--endpoints a,b] [--containers web*,label:app=x] [--expires 30d] [--description d]
+//	ducktainer token list | revoke <id|name> | rotate <id|name>
+func cmdAPIToken(sub string, args []string) error {
+	fs := newFlagSet("token " + sub)
+	name := fs.String("name", "", i18n.Sprintf("token name"))
+	desc := fs.String("description", "", i18n.Sprintf("what the token is for"))
+	scopes := fs.String("scopes", "", i18n.Sprintf("comma-separated scopes (default containers:read)"))
+	eps := fs.String("endpoints", "", i18n.Sprintf("limit to these endpoints"))
+	cts := fs.String("containers", "", i18n.Sprintf("limit to containers: name globs or label:key[=value]"))
+	exp := fs.String("expires", "", i18n.Sprintf("expiry: 30d, 12h or a date 2027-01-31"))
+	fs.Parse(args)
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	switch sub {
+	case "list":
+		fmt.Printf("%-10s %-20s %-12s %s\n", "ID", "NAME", "EXPIRES", "SCOPES / LIMITS")
+		for _, t := range cfg.Snapshot().APITokens {
+			e := "never"
+			if t.Expires != 0 {
+				e = time.Unix(t.Expires, 0).Format("2006-01-02")
+			}
+			lim := ""
+			if len(t.Endpoints) > 0 {
+				lim += " endpoints=" + strings.Join(t.Endpoints, ",")
+			}
+			if len(t.Containers) > 0 {
+				lim += " containers=" + strings.Join(t.Containers, ",")
+			}
+			fmt.Printf("%-10s %-20s %-12s %s%s\n", t.ID, t.Name, e, strings.Join(t.Scopes, ","), lim)
+		}
+	case "create":
+		expires, err := parseExpiry(*exp)
+		if err != nil {
+			return err
+		}
+		at, err := server.NewAPIToken(*name, *desc, splitList(*scopes), splitList(*eps), splitList(*cts), expires)
+		if err != nil {
+			return err
+		}
+		var secret string
+		if err := cfg.Update(func(c *config.Config) (e error) { at, secret, e = c.AddAPIToken(at); return }); err != nil {
+			return err
+		}
+		i18n.Fprintf(os.Stderr, "token %s created (id %s); this is the only time it is shown\n", at.Name, at.ID)
+		fmt.Println(secret)
+	case "revoke", "rotate":
+		if fs.NArg() != 1 {
+			return i18n.Errorf("usage: ducktainer token %s <id|name>", sub)
+		}
+		if sub == "revoke" {
+			if err := cfg.Update(func(c *config.Config) error { return c.RevokeAPIToken(fs.Arg(0)) }); err != nil {
+				return err
+			}
+			i18n.Fprintf(os.Stderr, "token revoked\n")
+			return nil
+		}
+		var secret string
+		if err := cfg.Update(func(c *config.Config) (e error) { secret, e = c.RotateAPIToken(fs.Arg(0)); return }); err != nil {
+			return err
+		}
+		i18n.Fprintf(os.Stderr, "token rotated; the old value stopped working\n")
+		fmt.Println(secret)
+	}
 	return nil
 }

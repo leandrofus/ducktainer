@@ -2,6 +2,23 @@
 // Keys must match the strings passed to t() exactly; "ctx|text" keys are
 // contextual variants used by tc() (f = feminine, pl = plural, dep = depends_on).
 export const es: Record<string, string> = {
+  "Scoped API tokens": "Tokens de API con alcance",
+  "New token": "Nuevo token",
+  "Named tokens limited to the actions, hosts and containers you choose. Only the hash is stored and every use is recorded in the audit log.": "Tokens con nombre limitados a las acciones, hosts y contenedores que elijas. Solo se guarda el hash y cada uso queda en el registro de auditoría.",
+  "Copy it now: it will not be shown again.": "Cópialo ahora: no se volverá a mostrar.",
+  "Description (optional)": "Descripción (opcional)",
+  "powerful": "potente",
+  "Hosts (comma-separated, empty = all)": "Hosts (separados por comas, vacío = todos)",
+  "Containers: name globs or label:key=value (empty = all)": "Contenedores: patrones de nombre o label:clave=valor (vacío = todos)",
+  "Expires in days (empty = never)": "Vence en días (vacío = nunca)",
+  "Create token": "Crear token",
+  "No scoped tokens yet.": "Aún no hay tokens con alcance.",
+  "Expired": "Vencido",
+  "Expires": "Vence",
+  "Never expires": "No vence",
+  "Clients using the current value of this token will need the new one.": "Los clientes que usan el valor actual de este token necesitarán el nuevo.",
+  "Revoke token": "Revocar token",
+  "Clients using this token will lose access immediately.": "Los clientes que usan este token perderán el acceso de inmediato.",
   " · undefined: {0}": " · sin definir: {0}",
   "# or alongside the UI:": "# o junto a la UI:",
   "(automatic)": "(automático)",

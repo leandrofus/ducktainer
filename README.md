@@ -85,6 +85,7 @@ The [documentation](https://leandrofus.github.io/ducktainer/docs/) covers each s
 - The service runs as an unprivileged user. Only password checks run as root, in a socket-activated helper.
 - Secrets in the configuration are encrypted with AES-256-GCM, using a key kept outside the data directory. Back up `/etc/ducktainer/secret.key` separately.
 - The emergency access token and the optional read-only API token are stored only as hashes (`ducktainer token --read-only --rotate`). Read-only sessions (and `?env=names`) return only environment variable names on inspect, never their values.
+- Scoped API tokens give an integration only what it needs: `ducktainer token create --name console --scopes containers:read,containers:lifecycle --endpoints prod --containers 'web-*,label:team=a' --expires 30d`. Scopes: `containers:read|lifecycle|logs|recreate|delete|exec`, `files:read|write`, `config:write`, `resources:read` (default `containers:read`; exec, delete, files:write and config:write are never implied). Tokens are stored hashed, shown once, and every use (reads included) is logged in the audit log as `token:<name>`. Manage them with `ducktainer token list|rotate|revoke <id|name>` or `/api/settings/tokens`.
 
 ducktainer controls the Docker API of every host it manages, which is equivalent to root on those hosts. Protect the ducktainer server and its admin accounts as you would the hosts themselves.
 
