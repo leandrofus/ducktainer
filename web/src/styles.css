@@ -848,3 +848,19 @@ mark { background: #fde68a; color: #111; border-radius: 2px; }
 .cell-trunc { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the column that takes the remaining width and is cut at the table's edge */
 .cell-fill { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* scoped API tokens */
+.tok-form { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-2); }
+.tok-presets { flex-wrap: wrap; }
+.tok-scopes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
+.tok-scope { display: flex; align-items: flex-start; gap: 9px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); cursor: pointer; }
+.tok-scope:hover { border-color: var(--border-strong); }
+.tok-scope.on { border-color: var(--accent); background: var(--accent-soft); }
+.tok-scope.risky.on { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
+.tok-scope input { margin-top: 3px; flex-shrink: 0; }
+.tok-scope-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tok-scope-name { display: flex; align-items: center; gap: 6px; font-weight: 500; font-size: 12.5px; flex-wrap: wrap; }
+.tok-form textarea { resize: vertical; min-height: 64px; }
+.tok-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.tok-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.tok-tags { display: flex; flex-wrap: wrap; gap: 4px; }
