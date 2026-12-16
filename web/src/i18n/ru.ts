@@ -2,6 +2,23 @@
 // Keys must match the strings passed to t() exactly; "ctx|text" keys are
 // contextual variants used by tc() (f = feminine, pl = plural, dep = depends_on, unit = time units).
 export const ru: Record<string, string> = {
+  "Scoped API tokens": "API-токены с областью",
+  "New token": "Новый токен",
+  "Named tokens limited to the actions, hosts and containers you choose. Only the hash is stored and every use is recorded in the audit log.": "Именованные токены, ограниченные выбранными действиями, хостами и контейнерами. Хранится только хеш, каждое использование записывается в журнал аудита.",
+  "Copy it now: it will not be shown again.": "Скопируйте сейчас: повторно он показан не будет.",
+  "Description (optional)": "Описание (необязательно)",
+  "powerful": "мощная",
+  "Hosts (comma-separated, empty = all)": "Хосты (через запятую, пусто = все)",
+  "Containers: name globs or label:key=value (empty = all)": "Контейнеры: маски имён или label:ключ=значение (пусто = все)",
+  "Expires in days (empty = never)": "Срок в днях (пусто = бессрочно)",
+  "Create token": "Создать токен",
+  "No scoped tokens yet.": "Пока нет токенов с областью.",
+  "Expired": "Истёк",
+  "Expires": "Истекает",
+  "Never expires": "Бессрочный",
+  "Clients using the current value of this token will need the new one.": "Клиентам, использующим текущее значение токена, понадобится новое.",
+  "Revoke token": "Отозвать токен",
+  "Clients using this token will lose access immediately.": "Клиенты с этим токеном немедленно потеряют доступ.",
   " · undefined: {0}": " · не определено: {0}",
   "# or alongside the UI:": "# или вместе с UI:",
   "(automatic)": "(автоматически)",

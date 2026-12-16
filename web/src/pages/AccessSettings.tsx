@@ -9,6 +9,7 @@ import { useMenu } from '../ui/ContextMenu'
 import { Drawer, confirm, toast } from '../ui/overlays'
 import { t } from '../i18n'
 import { StartMenu, useShortcuts } from '../components/Shortcuts'
+import { ScopedTokens } from './ScopedTokens'
 
 interface Group {
   name: string
@@ -580,6 +581,8 @@ function SignIn({ info, draft, setAuth, onReload }: { info: AccessInfo; draft: D
           )}
         </div>
       </div>
+
+      <ScopedTokens />
     </div>
   )
 }

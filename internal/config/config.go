@@ -256,6 +256,8 @@ type Config struct {
 	// ReadOnlyTokenHash is the SHA-256 of the optional read-only API token
 	// (viewer role; empty means disabled).
 	ReadOnlyTokenHash string `json:"readonly_token_hash,omitempty"`
+	// APITokens are named, scoped API tokens (see apitoken.go).
+	APITokens []APIToken `json:"api_tokens,omitempty"`
 	// SessionSecret signs login cookies; rotating it logs everyone out.
 	// Like endpoint tokens and registry passwords it is sealed on disk.
 	SessionSecret string           `json:"session_secret"`
@@ -408,6 +410,7 @@ func (c *Config) decode(data []byte) error {
 	}
 	c.Alerts = o.Alerts
 	c.TokenHash, c.ReadOnlyTokenHash, c.SessionSecret, c.Auth = o.TokenHash, o.ReadOnlyTokenHash, o.SessionSecret, o.Auth
+	c.APITokens = o.APITokens
 	c.Cloudflare, c.Exposures, c.Shortcuts, c.Forwards = o.Cloudflare, o.Exposures, o.Shortcuts, o.Forwards
 	c.Allow, c.Endpoints, c.Registry, c.Templates = o.Allow, o.Endpoints, o.Registry, o.Templates
 	if o.LegacyToken != "" {
@@ -625,19 +628,20 @@ func (c *Config) clone() *Config {
 		}
 	}
 	return &Config{
-		Alerts:        al,
-		Forwards:      append([]Forward(nil), c.Forwards...),
-		Shortcuts:     sc,
-		Cloudflare:    cf,
-		Exposures:     xs,
+		Alerts:            al,
+		Forwards:          append([]Forward(nil), c.Forwards...),
+		Shortcuts:         sc,
+		Cloudflare:        cf,
+		Exposures:         xs,
 		TokenHash:         c.TokenHash,
 		ReadOnlyTokenHash: c.ReadOnlyTokenHash,
+		APITokens:         cloneAPITokens(c.APITokens),
 		SessionSecret:     c.SessionSecret,
-		Auth:          a,
-		Allow:         append([]string(nil), c.Allow...),
-		Endpoints:     append([]Endpoint(nil), c.Endpoints...),
-		Registry:      append([]Registry(nil), c.Registry...),
-		Templates:     append([]TemplateSource(nil), c.Templates...),
+		Auth:              a,
+		Allow:             append([]string(nil), c.Allow...),
+		Endpoints:         append([]Endpoint(nil), c.Endpoints...),
+		Registry:          append([]Registry(nil), c.Registry...),
+		Templates:         append([]TemplateSource(nil), c.Templates...),
 	}
 }
 

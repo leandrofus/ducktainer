@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/user"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,9 @@ type endpointStatus struct {
 // are not sent back to the browser.
 func (s *Server) listEndpoints(w http.ResponseWriter, r *http.Request) {
 	eps := s.Cfg.Snapshot().Endpoints
+	if sess := sessionFrom(r.Context()); sess != nil && sess.Token != nil && len(sess.Token.Endpoints) > 0 {
+		eps = slices.DeleteFunc(slices.Clone(eps), func(e config.Endpoint) bool { return !slices.Contains(sess.Token.Endpoints, e.Name) })
+	}
 	out := make([]endpointStatus, len(eps))
 	var wg sync.WaitGroup
 	for i, ep := range eps {
@@ -423,17 +427,17 @@ func (s *Server) accessInfo(w http.ResponseWriter, r *http.Request) {
 		allow = []string{}
 	}
 	writeJSON(w, map[string]any{
-		"client_ip":     ip.String(),
-		"client_rule":   s.Access.Match(ip),
-		"listen":        s.Listen,
-		"expose":        s.Expose,
-		"tls":           s.Secure,
-		"loopback_only": host == "localhost" || (hip.IsValid() && hip.IsLoopback()),
-		"allow":         allow,
-		"allow_flags":   s.extraAllow(),
-		"service_user":  me,
-		"os":            runtime.GOOS,
-		"pam":           map[string]any{"enabled": a.PAM, "built": auth.Available, "mode": i18n.T(reqLang(r), auth.Mode())},
+		"client_ip":      ip.String(),
+		"client_rule":    s.Access.Match(ip),
+		"listen":         s.Listen,
+		"expose":         s.Expose,
+		"tls":            s.Secure,
+		"loopback_only":  host == "localhost" || (hip.IsValid() && hip.IsLoopback()),
+		"allow":          allow,
+		"allow_flags":    s.extraAllow(),
+		"service_user":   me,
+		"os":             runtime.GOOS,
+		"pam":            map[string]any{"enabled": a.PAM, "built": auth.Available, "mode": i18n.T(reqLang(r), auth.Mode())},
 		"token_login":    a.TokenLogin,
 		"readonly_token": snap.ReadOnlyTokenHash != "",
 		"allow_root":     a.AllowRoot,
@@ -471,4 +475,91 @@ func (s *Server) accessTest(w http.ResponseWriter, r *http.Request) {
 		out = append(out, result{a.String(), s.Access.Match(a)})
 	}
 	writeJSON(w, out)
+}
+
+// ---- scoped API tokens ----
+
+type apiTokenView struct {
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Description string   `json:"description,omitempty"`
+	Scopes      []string `json:"scopes"`
+	Endpoints   []string `json:"endpoints,omitempty"`
+	Containers  []string `json:"containers,omitempty"`
+	Created     int64    `json:"created"`
+	Expires     int64    `json:"expires,omitempty"`
+}
+
+func (s *Server) listAPITokens(w http.ResponseWriter, r *http.Request) {
+	out := []apiTokenView{}
+	for _, t := range s.Cfg.Snapshot().APITokens {
+		out = append(out, apiTokenView{t.ID, t.Name, t.Description, t.Scopes, t.Endpoints, t.Containers, t.Created, t.Expires})
+	}
+	writeJSON(w, map[string]any{"tokens": out, "scopes": allScopes})
+}
+
+// NewAPIToken validates the request and builds the token (without secret).
+func NewAPIToken(name, desc string, scopes, endpoints, containers []string, expires int64) (config.APIToken, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return config.APIToken{}, badRequest("the token needs a name")
+	}
+	if len(scopes) == 0 {
+		scopes = DefaultScopes
+	}
+	for _, sc := range scopes {
+		if !ValidScope(sc) {
+			return config.APIToken{}, badRequest("unknown scope: %s", sc)
+		}
+	}
+	if expires != 0 && expires <= time.Now().Unix() {
+		return config.APIToken{}, badRequest("the expiry is in the past")
+	}
+	return config.APIToken{Name: name, Description: desc, Scopes: scopes, Endpoints: endpoints, Containers: containers, Expires: expires}, nil
+}
+
+func (s *Server) createAPIToken(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name        string   `json:"name"`
+		Description string   `json:"description"`
+		Scopes      []string `json:"scopes"`
+		Endpoints   []string `json:"endpoints"`
+		Containers  []string `json:"containers"`
+		Expires     int64    `json:"expires"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, err)
+		return
+	}
+	at, err := NewAPIToken(body.Name, body.Description, body.Scopes, body.Endpoints, body.Containers, body.Expires)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	var secret string
+	err = s.Cfg.Update(func(cfg *config.Config) (e error) { at, secret, e = cfg.AddAPIToken(at); return })
+	if err != nil {
+		writeErr(w, &httpError{http.StatusBadRequest, err})
+		return
+	}
+	writeJSON(w, map[string]any{"id": at.ID, "name": at.Name, "token": secret})
+}
+
+func (s *Server) rotateAPIToken(w http.ResponseWriter, r *http.Request) {
+	var secret string
+	err := s.Cfg.Update(func(cfg *config.Config) (e error) { secret, e = cfg.RotateAPIToken(r.PathValue("id")); return })
+	if err != nil {
+		writeErr(w, &httpError{http.StatusNotFound, err})
+		return
+	}
+	writeJSON(w, map[string]string{"token": secret})
+}
+
+func (s *Server) revokeAPIToken(w http.ResponseWriter, r *http.Request) {
+	err := s.Cfg.Update(func(cfg *config.Config) error { return cfg.RevokeAPIToken(r.PathValue("id")) })
+	if err != nil {
+		writeErr(w, &httpError{http.StatusNotFound, err})
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
 }
